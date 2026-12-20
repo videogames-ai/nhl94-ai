@@ -1,0 +1,43 @@
+id = "nhl94"
+name = "NHL94"
+version = "0.1.0"
+protocol = 1
+
+[runner]
+command = ["python", "-m", "nhl94_ai.integration"]
+
+[templates]
+default = "examples/vgsai"
+files = [
+  "vgsai.toml",
+  "agent.py",
+  "tests/test_agent.py",
+  "requirements.txt",
+  "README.md",
+  "AGENTS.md",
+  ".gitignore",
+]
+
+[capabilities]
+play = true
+benchmark = true
+replay = true
+
+[description]
+environment = "NHL94-Genesis-v0"
+setup = "Install NHL94 dependencies and import your own compatible Genesis ROM. See the NHL94 repository README."
+opponents = ["classic-v1"]
+fixtures = ["sabres-ducks", "ducks-campbell", "penguins-senators", "canadiens-nordiques"]
+buttons = ["B", "A", "MODE", "START", "UP", "DOWN", "LEFT", "RIGHT", "C", "Y", "X", "Z"]
+
+[description.observations]
+frame = "Zero-based native frame, nominally 60 Hz"
+seed = "Unsigned 32-bit match seed"
+phase = "play or intermission"
+side = "Agent side, home or away"
+period = "One-based period"
+seconds = "Remaining on the period clock"
+puck = "Position in rink units from center, +x right and +y up"
+player = "Controlled player in the same coordinates, or None"
+has_puck = "Whether the controlled player owns the puck"
+attacking_up = "Whether the opposing net is at positive y"

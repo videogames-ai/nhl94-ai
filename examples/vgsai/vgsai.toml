@@ -1,0 +1,6 @@
+game = "nhl94"
+agent = "agent:MyAgent"
+opponent = "classic-v1"
+fixture = "sabres-ducks"
+seed = 42
+pairs = 1

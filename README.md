@@ -28,7 +28,7 @@ source .venv/bin/activate
 
 python3 -m pip install -e ".[display]"
 
-git clone ---depth 1 https://github.com/Farama-Foundation/stable-retro.git ../stable-retro
+git clone --depth 1 https://github.com/Farama-Foundation/stable-retro.git ../stable-retro
 python3 -m pip install --no-deps -e ../stable-retro
 ```
 
@@ -91,6 +91,24 @@ nhl94 evaluate --agent classic-v1 --episodes 1 --max_steps 100
 nhl94 export --help
 ```
 
+
+## Optional videogames.ai integration
+
+The [local manifest](vgsai-game.toml) lets the `vgsai` CLI use this checkout. The standalone `nhl94` commands and tests work without the SDK. Linking reads local files. It requires neither a separate PyPI release nor a ROM.
+
+With the SDK installed in your active environment, run these commands from this repository. Choose a new destination for the bot.
+
+```bash
+vgsai link .
+vgsai describe nhl94
+vgsai init nhl94 ../my-hockey-bot
+cd ../my-hockey-bot
+vgsai test
+```
+
+For real matches, install this checkout's dependencies in the same environment or register a separate game interpreter with `vgsai link /path/to/nhl94-ai --python /path/to/game-venv/bin/python`. The latter interpreter also runs your bot and its tests. For example, from this repository on Python 3.12 you can install the current project locally with `python -m pip install -e ".[display]" "stable-retro==1.0.2"`. Import your compatible Genesis ROM with `python -m stable_retro.import /path/to/your/rom-directory` using the game interpreter.
+
+From the generated project, try `vgsai benchmark --seconds 30 --json` or `vgsai play --human-side away`. The [starter](examples/vgsai/README.md) explains how to record and inspect matches. The [integration](nhl94_ai/integration.py) uses the existing external evaluator and reports scores from your agent's perspective.
 
 ## External opponents
 

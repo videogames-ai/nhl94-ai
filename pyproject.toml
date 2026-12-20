@@ -33,6 +33,9 @@ exclude = ["tests*", "models*", "configs*"]
 [tool.setuptools.package-data]
 nhl94_ai = ["data/*.json", "data/training/*.json"]
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
 [tool.pylint.messages_control]
 disable = [
   "line-too-long",
