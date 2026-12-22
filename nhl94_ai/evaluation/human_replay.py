@@ -86,10 +86,12 @@ def replay(path, *, start_frame=0, watch=False):
                 if watch and frames > start_frame and viewer is None:
                     env._update_obs()
                     human_side = header.get('human_side')
-                    viewer = MatchViewer(env, human_side or header['classic_side'], header['settings']['seed'], info,
+                    online = header['settings'].get('online')
+                    seat = header['settings']['side'] if online else human_side or header['classic_side']
+                    viewer = MatchViewer(env, seat, header['settings']['seed'], info,
                                          opponent_name='Recorded Classic' if human_side else
                                          (header.get('opponent_metadata') or {}).get('name', 'Recorded opponent'),
-                                         local_name='Recorded human' if human_side else 'Recorded Classic')
+                                         local_name='Remote agent' if online else 'Recorded human' if human_side else 'Recorded Classic')
                 if viewer is not None and not viewer.before_frame():
                     return {'verified': False, 'user_quit': True, 'frames': frames - 1}
                 _, _, _, _, info = env.step(buttons)

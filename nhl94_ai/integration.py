@@ -150,6 +150,7 @@ def match_result(row: dict) -> dict:
     if row["goal_difference"] != goals[1 - index] - goals[index]:
         raise ValueError("NHL94 score and side disagree")
     return {
+        **({"agent_decisions": row["agent_decisions"]} if row.get("agent_decisions") is not None else {}),
         "seed": row["seed"],
         "agent_side": "home" if index == 0 else "away",
         "completed": row["completed"],
@@ -223,10 +224,82 @@ def _native(options, record_dir):
             return report
 
 
+def _online(request):
+    from videogames_ai.peer import Peer
+
+    peer = Peer()
+    try:
+        return _pair(request, peer)
+    finally:
+        peer.close()
+
+
+def _pair(request, peer):
+    from nhl94_ai.evaluation import external
+    from nhl94_ai.evaluation.human_recording import HumanRecording
+
+    role = request["role"]
+    if role not in ("host", "guest"):
+        raise ValueError("Expected host or guest")
+    if request.get("watch") and find_spec("pygame") is None:
+        raise RuntimeError("Watching needs the NHL94 display extra")
+    fixture = request.get("fixture", DEFAULT_FIXTURE)
+    seconds = request.get("seconds")
+    seed = request["seed"]
+    if fixture not in external.FIXTURES:
+        raise ValueError("Invalid NHL94 fixture")
+    if not isinstance(seed, int) or isinstance(seed, bool) or not 0 <= seed < 2**32:
+        raise ValueError("Expected an unsigned 32-bit seed")
+    if seconds is not None and (not isinstance(seconds, int) or isinstance(seconds, bool)
+                                or not 1 <= seconds <= 300):
+        raise ValueError("Expected 1 to 300 seconds")
+    folder = Path(request["record_dir"]) if request.get("record_dir") else None
+    if folder:
+        folder.mkdir(parents=True, exist_ok=False)
+    settings = {
+        "ruleset": "standard-v1", "fixture": fixture, "seed": seed,
+        "periods": 3 if seconds is None else 1, "seconds": seconds or 300,
+        "agent_interval_frames": 4, "decision_hz": 15,
+    }
+    print(f"NHL94 standard-v1 (15 Hz)  {fixture}  seed {seed}  "
+          f"{settings['periods']} × {settings['seconds']}s per leg", file=sys.stderr, flush=True)
+    matches = []
+    # The existing evaluator's 'side' identifies the slot opposite the adapter.
+    for leg, side in enumerate((2, 1) if role == "host" else (1, 2), start=1):
+        job = {**settings, "side": side, "leg": leg, "opponent": "external",
+               "online": True, "human": False}
+        recorder = HumanRecording(folder / f"leg-{leg}", job) if folder else None
+        try:
+            row = external.play_match({
+                **job, "adapter": "nhl94_ai.integration:create", "adapter_config": request["agent"],
+                "watch": request.get("watch", False), "pace": request.get("pace", True),
+                "_recorder": recorder,
+            }, peer=peer)
+        except BaseException:
+            if recorder:
+                recorder.finish(error="Interrupted online leg")
+            raise
+        if recorder:
+            recorder.finish(row)
+        match = match_result(row)
+        if recorder:
+            match["replay"] = str(recorder.path / "inputs.jsonl.gz")
+        matches.append(match)
+        print(f"Leg {leg} ({match['agent_side']})  {match['score_for']}–{match['score_against']}",
+              file=sys.stderr, flush=True)
+    return {
+        "settings": settings,
+        "matches": matches,
+        "versions": {"nhl94-ai": __version__, "stable-retro": version("stable-retro")},
+    }
+
+
 def run(request):
     """Translate a vgsai request into a native match and return agent-relative results."""
     if request.get("protocol") != 1 or request.get("game") != GAME:
         raise ValueError("Expected a protocol 1 NHL94 request")
+    if request.get("operation") == "online":
+        return _online(request)
     if request.get("operation") not in ("play", "benchmark"):
         raise ValueError("Unsupported NHL94 operation")
     human = request["operation"] == "play"
@@ -252,6 +325,12 @@ def run(request):
         "side": side,
         "human": human,
     }
+    ruleset = request.get("ruleset")
+    if ruleset is not None:
+        from nhl94_ai.evaluation.competition import RULESETS
+        if ruleset not in RULESETS or human:
+            raise ValueError("Unsupported benchmark ruleset")
+        options.update(ruleset=ruleset, frame_skip=RULESETS[ruleset])
     report = _native(options, record_dir)
     if report.get("protocol") != "external-native-matches-v1":
         raise ValueError("Unsupported NHL94 match report protocol")
@@ -278,7 +357,8 @@ def run(request):
             "mode": "regulation" if seconds is None else "single-period",
             "periods": options["periods"],
             "seconds_per_period": options["seconds"],
-            "agent_interval_frames": 1,
+            "agent_interval_frames": RULESETS[ruleset] if ruleset else 1,
+            **({"ruleset": ruleset, "decision_hz": 60 // RULESETS[ruleset]} if ruleset else {}),
             "classic_frame_skip": report["settings"]["frame_skip"],
         },
         "versions": {"nhl94-ai": __version__, "stable-retro": version("stable-retro")},

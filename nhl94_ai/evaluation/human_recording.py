@@ -51,10 +51,11 @@ def write_json(path, value):
     temporary.replace(path)
 
 
-def runtime_provenance(core='genesis_plus_gx_libretro.so'):
+def runtime_provenance(core=None):
     import stable_retro
     import stable_retro._retro as native
-    path = Path(stable_retro.core_path()) / core
+    path = (Path(stable_retro.core_path()) / core if core else
+            Path(stable_retro.get_core_path("Genesis")))
     return {'stable_retro_version': version('stable-retro'),
             'native_sha256': sha256(Path(native.__file__).read_bytes()),
             'core_sha256': sha256(path.read_bytes())}
@@ -82,6 +83,8 @@ class HumanRecording:
         self.settings = settings
         self.human = settings.get('human', True)
         self.classic_side = 3 - settings['side'] if self.human else settings['side']
+        if settings.get('online'):
+            self.classic_side = None
         self.snapshot_interval = snapshot_interval
         self.frames = 0
         self.stream = None
@@ -124,6 +127,9 @@ class HumanRecording:
         self.stream.write(json.dumps(json_value(row), separators=(',', ':'), allow_nan=False) + '\n')
 
     def before_step(self, env, info, classic):
+        if classic is None:
+            self.pending = {}
+            return
         from nhl94_ai.game.ram import pass_geometry_info
         self.pending = json_value({
             'observations': pass_geometry_info(env, info),
@@ -159,7 +165,8 @@ class HumanRecording:
             self.last_owner_side, self.loose_frames = None, 0
         else:
             self.loose_frames += 1
-        self.decisions[self.pending['classic']['decision']] += 1
+        if 'classic' in self.pending:
+            self.decisions[self.pending['classic']['decision']] += 1
         self._write({'type': 'frame', 'frame': self.frames, 'buttons': buttons.tolist(),
                      **self.pending, 'after': {**current, 'period': info['period'],
                                               'clock': info['bench_clock']},

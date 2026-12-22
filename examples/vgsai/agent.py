@@ -5,6 +5,9 @@ from nhl94_ai.integration import Observation
 
 
 class MyAgent(Agent[Observation]):
+    def reset(self):
+        self.next_shot = 0
+
     def act(self, observation: Observation) -> list[str]:
         player = observation.player
         if observation.phase != "play" or player is None:
@@ -18,7 +21,8 @@ class MyAgent(Agent[Observation]):
             dx = -player.x
             dy = 1 if observation.attacking_up else -1
             buttons.append("UP" if dy > 0 else "DOWN")
-            if player.y * dy > 150 and observation.frame % 20 == 0:
+            if player.y * dy > 150 and observation.frame >= self.next_shot:
+                self.next_shot = observation.frame + 20
                 buttons.append("C")
         elif abs(dy) > 4:
             buttons.append("UP" if dy > 0 else "DOWN")
