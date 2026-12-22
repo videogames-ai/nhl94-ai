@@ -66,12 +66,12 @@ class AdapterSession:
             self.close()
             raise
 
-    def action(self, env, phase):
+    def action(self, env, phase, *, frame=None):
         memory = env.unwrapped.data.memory
         observations = {key: int(memory.extract(address, kind))
                         for key, (address, kind) in self.ram.items()}
         result = validate_action(self.adapter.act(
-            ExternalFrame(self.frames, self.side, observations, phase)))
+            ExternalFrame(self.frames if frame is None else frame, self.side, observations, phase)))
         self.frames += 1
         return result
 
@@ -125,7 +125,7 @@ def warm_imports():
     from stable_retro.data import get_romfile_path
 
 
-def play_match(job):
+def play_match(job, *, peer=None):
     """Run one independently seeded game and mark incomplete games explicitly."""
     from nhl94_ai.agents.classic_v1 import ClassicAIV1Model
     from nhl94_ai.env.factory import make_retro
@@ -144,7 +144,9 @@ def play_match(job):
     args = SimpleNamespace(action_type='FILTERED', goalie_policy='selective',
                            goalie_planner=job.get('goalie_planner'),
                            goalie_positioning=job.get('goalie_positioning'))
-    candidate = None if human else ClassicAIV1Model(args)
+    if peer is not None and (human or opponent != 'external' or not job.get('ruleset')):
+        raise ValueError('Online play needs an agent and a competition ruleset')
+    candidate = None if human or peer is not None else ClassicAIV1Model(args)
     other = (load_adapter(job['adapter'], side=3-side, seed=seed, config=job.get('adapter_config'))
              if opponent == 'external' else ClassicAIV1Model(
                  SimpleNamespace(**job.get('classic_options', {
@@ -154,6 +156,10 @@ def play_match(job):
         from nhl94_ai.agents.control_rate import ControlRateLimit
         other_control = ControlRateLimit(other, job['classic_options']['classic_control_interval'])
     try:
+        competition = None
+        if job.get('ruleset'):
+            from nhl94_ai.evaluation.competition import Competition
+            competition = Competition(job['ruleset'], candidate, peer)
         env = make_retro(game='NHL94-Genesis-v0', state=FIXTURES[job['fixture']],
                          num_players=2, goalie_policy='selective')
     except BaseException:
@@ -209,6 +215,8 @@ def play_match(job):
         save_hash = hashlib.sha256(env.initial_state).hexdigest()
         prepared_hash = hashlib.sha256((save_hash + ram_hash).encode()).hexdigest()
         serialized_hash = hashlib.sha256(env.em.get_state()).hexdigest()
+        if peer is not None:
+            competition.start(job, hashlib.sha256(rom).hexdigest(), prepared_hash)
         state, frames = NHL94GameState(5), 0
         digest, raw_digest = hashlib.sha256(), hashlib.sha256()
         period_rows, menu_frames, period_nets = [], [], {}
@@ -223,6 +231,8 @@ def play_match(job):
         if job.get('watch') or human:
             viewer = MatchViewer(env, side, seed, info, human=human,
                                  no_gamepad=job.get('no_gamepad', False),
+                                 pace=peer is None,
+                                 local_name='Remote agent' if peer is not None else None,
                                  opponent_name=other.metadata.get('name', 'External adapter')
                                  if opponent == 'external' else 'Classic AI')
         while len(period_rows) < periods and (human or frames < (job.get('seconds', 300)*120+6000)*periods):
@@ -233,27 +243,39 @@ def play_match(job):
                 info['bench_clock'] == 0 or info['sflags'] & 0x8000
                 or info['period'] > 0 and info['bench_clock'] == 300
                 and (info['bench_control1'] < 0 or info['bench_control2'] < 0))
-            other_buttons = (other.action(env, 'intermission' if intermission else 'play') if opponent == 'external'
-                             else np.zeros(12, dtype=np.int8))
-            raw_digest.update(other_buttons.tobytes())
-            candidate_buttons = (validate_action(viewer.human_action()) if human
-                                 else np.zeros(12, dtype=np.int8))
-            if intermission:
-                intermission_frames += 1
+            if competition is not None:
+                view = None
+                if intermission:
+                    intermission_frames += 1
+                elif candidate is not None:
+                    update_state(state, info, env)
+                    view = state if side == 1 else away_view(state)
+                    period_nets[info['period']] = [state.team1.net.y, state.team2.net.y]
+                with scope(params):
+                    candidate_buttons, other_buttons = competition.inputs(
+                        other, env, frames, intermission, view)
             else:
-                update_state(state, info, env)
-                views = (state, away_view(state))
-                period_nets[info['period']] = [state.team1.net.y, state.team2.net.y]
-                if not human:
-                    before = candidate.scheduler.decisions
-                    with scope(params):
-                        inference_started = perf_counter_ns()
-                        candidate_buttons = candidate.predict_frame(views[side-1], frame_skip=job.get('frame_skip', 4))[0]
-                        inference_ns.append(perf_counter_ns()-inference_started)
-                    if candidate.scheduler.decisions != before:
-                        decisions[candidate._last_decision] += 1
-                if opponent == 'classic':
-                    other_buttons = other_control.predict_frame(views[2-side], frame_skip=job.get('frame_skip', 4))[0]
+                other_buttons = (other.action(env, 'intermission' if intermission else 'play') if opponent == 'external'
+                                 else np.zeros(12, dtype=np.int8))
+                candidate_buttons = (validate_action(viewer.human_action()) if human
+                                     else np.zeros(12, dtype=np.int8))
+                if intermission:
+                    intermission_frames += 1
+                else:
+                    update_state(state, info, env)
+                    views = (state, away_view(state))
+                    period_nets[info['period']] = [state.team1.net.y, state.team2.net.y]
+                    if not human:
+                        before = candidate.scheduler.decisions
+                        with scope(params):
+                            inference_started = perf_counter_ns()
+                            candidate_buttons = candidate.predict_frame(views[side-1], frame_skip=job.get('frame_skip', 4))[0]
+                            inference_ns.append(perf_counter_ns()-inference_started)
+                        if candidate.scheduler.decisions != before:
+                            decisions[candidate._last_decision] += 1
+                    if opponent == 'classic':
+                        other_buttons = other_control.predict_frame(views[2-side], frame_skip=job.get('frame_skip', 4))[0]
+            raw_digest.update(other_buttons.tobytes())
             buttons = np.concatenate((candidate_buttons, other_buttons) if side == 1
                                      else (other_buttons, candidate_buttons))
             if (intermission and info['period'] in (1, 2) and info['bench_clock'] == 300
@@ -285,16 +307,24 @@ def play_match(job):
                 previous_goals, previous_shots = goals, shots
             if viewer is not None:
                 viewer.show(env, info)
+            if peer is not None and (viewer or job.get('pace', True)):
+                competition.pace()
             if truncated or terminated and periods == 1:
                 break
         completed = len(period_rows) == periods
-        if opponent == 'external' and other.frames != frames:
+        if opponent == 'external' and other.frames != (competition.calls if competition else frames):
             raise RuntimeError('External adapter missed native callbacks')
+        if peer is not None:
+            from nhl94_ai.evaluation.human_recording import ram_hash as final_ram_hash
+            if not completed:
+                raise RuntimeError('Online match interrupted or incomplete')
+            competition.agree({'type': 'finish', 'frames': frames, 'goals': goals, 'shots': shots,
+                               'inputs': digest.hexdigest(), 'ram': final_ram_hash(env)})
         if candidate is not None:
             candidate.end_one_timer('period-ended' if completed else 'trial-incomplete')
         return {
             'fixture': job['fixture'], 'opponent': opponent, 'side': side, 'seed': seed,
-            'local_controller': 'human' if human else 'classic',
+            'local_controller': 'peer' if peer is not None else 'human' if human else 'classic',
             'periods': periods, 'completed': completed, 'user_quit': user_quit,
             'terminated': bool(terminated), 'truncated': bool(truncated), 'frames': frames, 'goals': goals, 'shots': shots,
             'goal_difference': goals[side-1] - goals[2-side],
@@ -302,7 +332,8 @@ def play_match(job):
             'one_timer_goals': [info['bench_one_timer_goals1'], info['bench_one_timer_goals2']],
             'period_results': period_rows, 'period_nets': period_nets,
             'intermission_frames': intermission_frames, 'menu_frames': menu_frames,
-            'external_frames': other.frames if opponent == 'external' else None,
+            'external_frames': frames if opponent == 'external' else None,
+            'agent_decisions': competition.calls if competition else None,
             'external_actions_sha256': raw_digest.hexdigest() if opponent == 'external' else None,
             'adapter_metadata': other.metadata if opponent == 'external' else None,
             'external_source_sha256': other.metadata.get('source_sha256') if opponent == 'external' else None,
@@ -343,7 +374,7 @@ class MatchViewer:
     """Pace native frames, with optional human control of the local side."""
 
     def __init__(self, env, side, seed, info, *, human=False, no_gamepad=False,
-                 opponent_name='External adapter', local_name=None):
+                 opponent_name='External adapter', local_name=None, pace=True):
         import os
         os.environ.setdefault('PYGAME_HIDE_SUPPORT_PROMPT', '1')
         import pygame
@@ -360,6 +391,7 @@ class MatchViewer:
         pygame.display.set_caption(f'{opponent_name} vs {local_name} | seed {seed}')
         self.font = pygame.font.Font(None, 24)
         self.clock = pygame.time.Clock()
+        self.pace = pace
         self.fps = round(env.metadata.get('video.frames_per_second', 60))
         self.names = (local_name, opponent_name) if side == 1 else (opponent_name, local_name)
         self.paused = False
@@ -417,7 +449,8 @@ class MatchViewer:
     def show(self, env, info):
         self.frame, self.info = env.render(), info
         self._draw()
-        self.clock.tick(self.fps)
+        if self.pace:
+            self.clock.tick(self.fps)
 
     def close(self):
         if self.gamepad is not None:

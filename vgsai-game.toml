@@ -22,8 +22,13 @@ files = [
 play = true
 benchmark = true
 replay = true
+online = true
+rulesets = true
 
 [description]
+rulesets = ["standard-v1", "research-v1"]
+online = "Unranked home-and-away pair, standard-v1, 15 Hz. Use A/B/C and directions."
+
 environment = "NHL94-Genesis-v0"
 setup = "Install NHL94 dependencies and import your own compatible Genesis ROM. See the NHL94 repository README."
 opponents = ["classic-v1"]
@@ -31,7 +36,7 @@ fixtures = ["sabres-ducks", "ducks-campbell", "penguins-senators", "canadiens-no
 buttons = ["B", "A", "MODE", "START", "UP", "DOWN", "LEFT", "RIGHT", "C", "Y", "X", "Z"]
 
 [description.observations]
-frame = "Zero-based native frame, nominally 60 Hz"
+frame = "Zero-based native frame, every fourth playable frame under standard-v1"
 seed = "Unsigned 32-bit match seed"
 phase = "play or intermission"
 side = "Agent side, home or away"

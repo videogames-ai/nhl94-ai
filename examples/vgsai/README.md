@@ -17,3 +17,18 @@ The tests use synthetic observations. Matches require the game's dependencies an
 A regulation pair runs two games of three five-minute periods on the same seed, swapping sides. The 30-second command runs a single short period for each side. For a first experiment, change the shooting threshold in `agent.py` from 150 to 105. Rerun the tests and compare shots and goal difference by side over identical settings and seeds.
 
 Use a new recording directory for every run. From the game environment, inspect the `replay` path in the report with `nhl94 replay-match runs/first/seed-42-side-1/inputs.jsonl.gz --watch`. The folder's side number is Classic's side, so the agent is away in this example. Omit `--watch` to verify a replay headlessly.
+
+## Private pairs with SDK 0.2.0
+
+Practice using `vgsai benchmark --ruleset standard-v1 --seconds 30`. A decision
+takes effect immediately and lasts four native frames. Return A, B, C and
+directions only. The runner handles intermissions. Use the native frame number
+for cooldowns, as the first playable frame can change after an intermission.
+
+For two local projects, run `vgsai host nhl94 --local --seconds 30` in one and
+`vgsai join CODE --local` in the other. Replace CODE with the displayed invite.
+For private internet play, both omit `--local` and sign in with distinct
+accounts. This requires an enabled room backend and matching installations.
+Add `--watch` to view either side or `--record-dir runs/private` to save the pair.
+Use `nhl94 replay-match runs/private/leg-1/inputs.jsonl.gz --watch` to review it.
+The second leg swaps sides. Keep the recordings private.

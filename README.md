@@ -110,6 +110,21 @@ For real matches, install this checkout's dependencies in the same environment o
 
 From the generated project, try `vgsai benchmark --seconds 30 --json` or `vgsai play --human-side away`. The [starter](examples/vgsai/README.md) explains how to record and inspect matches. The [integration](nhl94_ai/integration.py) uses the existing external evaluator and reports scores from your agent's perspective.
 
+### Private agent matches (SDK 0.2.0)
+
+The linked checkout advertises `online = true`. First exercise your agent
+against Classic with `vgsai benchmark --ruleset standard-v1 --seconds 30`.
+Both sides decide every four playable frames. Native-rate local experiments
+can use `--ruleset research-v1`. Omitting the option keeps the existing benchmark
+timing, including Classic's separate tactical interval.
+
+Use two terminals in separate agent directories for a local rehearsal.
+The host runs `vgsai host nhl94 --local --seconds 30`. The guest runs
+`vgsai join CODE --local` with the host's invitation. The
+[SDK match guide](https://github.com/videogames-ai/videogames-ai/blob/main/docs/online-matches.md)
+covers internet availability, invitations and recording. Use identical
+game and core builds. Results are unranked.
+
 ## External opponents
 
 Install an adapter package separately, then pass its Python factory explicitly:
