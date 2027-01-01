@@ -58,7 +58,7 @@ class AdapterTests(unittest.TestCase):
 
 
 class NativeMatchTests(unittest.TestCase):
-    def match(self, side, *, quit_immediately=False, fail_step=False, human=False):
+    def match(self, side, *, quit_immediately=False, fail_step=False, human=False, frame_skip=None):
         base = dict(bench_team1=1, bench_team2=2, period=0, bench_clock=300,
                     bench_control1=2, bench_control2=8, goalie_mode_1=0, goalie_mode_2=0,
                     p1_score=0, p2_score=0, sflags=0, home_team=2, away_team=0,
@@ -124,12 +124,17 @@ class NativeMatchTests(unittest.TestCase):
                 stack.enter_context(patch(target, **kwargs))
             job = dict(side=side, seed=123, periods=3, opponent='external',
                        adapter='dummy:create', fixture='ducks-campbell', watch=quit_immediately, human=human)
+            if frame_skip is not None:
+                job['frame_skip'] = frame_skip
             if fail_step:
                 with self.assertRaisesRegex(RuntimeError, 'emulator failure'):
                     external.play_match(job)
                 result = None
             else:
                 result = external.play_match(job)
+        if not (human or quit_immediately or fail_step):
+            intervals = [call.kwargs['frame_skip'] for call in candidate.predict_frame.call_args_list]
+            self.assertEqual(intervals, [1 if frame_skip is None else frame_skip] * 3)
         env.close.assert_called_once_with()
         other.close.assert_called_once_with()
         if quit_immediately or human:
@@ -162,6 +167,14 @@ class NativeMatchTests(unittest.TestCase):
         self.assertTrue(result['user_quit'])
         self.assertEqual(sent, [])
         self.match(2, human=True, fail_step=True)
+
+    def test_local_classic_defaults_to_every_frame_and_honors_the_override(self):
+        parser = external.build_parser()
+        args = ['--adapter', 'dummy:create']
+        self.assertEqual(parser.parse_args(args).frame_skip, 1)
+        override = parser.parse_args([*args, '--frame-skip', '4'])
+        self.assertEqual(override.frame_skip, 4)
+        self.match(1, frame_skip=override.frame_skip)
 
     def test_native_cadence_sides_intermission_and_periods(self):
         for side in (1, 2):

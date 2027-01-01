@@ -125,11 +125,19 @@ Faster tactics preserve the normal four-frame shot hold and scale decision-count
 follow-through, setup and recovery cooldown budgets; native-frame timers stay unchanged.
 Playback speed changes display pacing without changing either interval.
 
+In full-team Genesis play with frame-by-frame control, Classic checks the next
+eight frames before tapping C for a loose puck. The burst must help the skater
+reach both the puck and the planned route while leaving room to stop. A nearby
+collision, pending switch or a puck already within reach cancels the burst.
+When inputs are held across frames, Classic uses its ordinary skating check.
+
 Standalone Python callers use `predict_frame(state, frame_skip=4)` per native
 frame. `--classic-control-interval N` explicitly samples and holds raw input
 every N frames instead. It is separate from the tactical frame-skip setting.
-For a full 60 Hz external-opponent benchmark, use `nhl94 external --frame-skip 1`;
-the external adapter receives every native frame, and Classic plans every eligible frame.
+Local `nhl94 external` benchmarks default to one frame (60 Hz). The adapter
+receives every native frame and Classic plans on every eligible frame.
+Use `--frame-skip 4` for the earlier tactical interval. SDK benchmarks and
+competition rulesets retain their own timing.
 
 ## Goalies
 
@@ -140,6 +148,10 @@ SNES uses `classic`. With no explicit save, manual-goalie playback selects the
 console's manual-goalie Ducks/Sabres start. Explicit non-manual saves retain
 automatic goalies unless requested. The deep, learned, and planner options below
 apply to Genesis.
+
+Both deep goalie controllers use their intended pre-shot position to estimate
+whether a manual takeover can finish in time. Once the puck is on a projected
+path across the goal, the goalie uses the interception point.
 
 - `--goalie-policy off` disables manual goalie AI.
 - `--goalie-positioning classic` selects the original manual positioning/saves.

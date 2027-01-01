@@ -530,7 +530,8 @@ class ClassicAIV1Model:
             self.setup.cancel()
         self.defense.b_down, self.defense.c_down = self.buttons.b_down, self.buttons.c_down
         frame = self.scheduler.advance(self.scheduler.elapsed)
-        action = self.defense.step(state, frame=frame)
+        input_interval = max(self.scheduler.elapsed, self.options.classic_control_interval)
+        action = self.defense.step(state, frame=frame, input_interval=input_interval)
         actual = controlled_slot(state.team1)
         player = state.team1.get_player_by_scnum(actual)
         escape = goalie_avoidance(state, player, self.defense.diagnostics['waypoint'])

@@ -131,6 +131,12 @@ class ControllerTests(unittest.TestCase):
 
 
 class MatchTests(unittest.TestCase):
+    def test_sdk_keeps_its_interval_when_local_benchmark_defaults_change(self):
+        options = dict(adapter="dummy:create", fixture="sabres-ducks", human=False)
+        with patch("nhl94_ai.evaluation.external.run", side_effect=lambda args: args.frame_skip):
+            self.assertEqual(nhl94._native(options, None), 4)
+            self.assertEqual(nhl94._native(dict(options, frame_skip=1), None), 1)
+
     def evaluate(self, rows, **overrides):
         request = dict(
             protocol=1, game="nhl94", operation="benchmark", agent="agent:MyAgent", seed=42, pairs=1

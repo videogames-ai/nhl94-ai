@@ -113,6 +113,8 @@ FIXTURES = {
 }
 TRAIN_FIXTURES = ('sabres-ducks', 'ducks-campbell')
 OPPONENTS = ('external', 'classic')
+# Classic and the local adapter both see every playable native frame.
+DEFAULT_FRAME_SKIP = 1
 
 
 def warm_imports():
@@ -137,6 +139,7 @@ def play_match(job, *, peer=None):
     params = load_params(job.get('params', asdict(DEFAULT)))
     side, seed = job['side'], job['seed']
     periods = job.get('periods', 3)
+    frame_skip = job.get('frame_skip', DEFAULT_FRAME_SKIP)
     opponent = job['opponent']
     human = job.get('human', False)
     if side not in (1, 2) or opponent not in OPPONENTS or periods not in (1, 3):
@@ -269,12 +272,12 @@ def play_match(job, *, peer=None):
                         before = candidate.scheduler.decisions
                         with scope(params):
                             inference_started = perf_counter_ns()
-                            candidate_buttons = candidate.predict_frame(views[side-1], frame_skip=job.get('frame_skip', 4))[0]
+                            candidate_buttons = candidate.predict_frame(views[side-1], frame_skip=frame_skip)[0]
                             inference_ns.append(perf_counter_ns()-inference_started)
                         if candidate.scheduler.decisions != before:
                             decisions[candidate._last_decision] += 1
                     if opponent == 'classic':
-                        other_buttons = other_control.predict_frame(views[2-side], frame_skip=job.get('frame_skip', 4))[0]
+                        other_buttons = other_control.predict_frame(views[2-side], frame_skip=frame_skip)[0]
             raw_digest.update(other_buttons.tobytes())
             buttons = np.concatenate((candidate_buttons, other_buttons) if side == 1
                                      else (other_buttons, candidate_buttons))
@@ -473,7 +476,8 @@ def build_parser():
     parser.add_argument('--seed', type=int, default=26534)
     parser.add_argument('--periods', type=int, choices=(1, 3), default=3)
     parser.add_argument('--seconds', type=int, default=300, help='First-period clock; regulation requires 300')
-    parser.add_argument('--frame-skip', type=int, default=4, help='Local Classic interval; human input and external adapters always run at 60 Hz')
+    parser.add_argument('--frame-skip', type=int, default=DEFAULT_FRAME_SKIP,
+                        help='Classic tactical interval in native frames (default 1 for 60 Hz)')
     parser.add_argument('--goalie-positioning', choices=('classic', 'deep', 'deep-csave'))
     parser.add_argument('--watch', action='store_true')
     parser.add_argument('--human', action='store_true',

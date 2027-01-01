@@ -25,6 +25,31 @@ from tests.support.environments import wrapped
 
 
 class DefenseMotionTests(unittest.TestCase):
+    def test_race_burst_is_a_single_edge_and_avoids_collisions_and_switches(self):
+        state = defense_state()
+        state.engine.puck_owner = -1
+        for p in state.team1.players[1:]:
+            p.x = 100
+        bot = DefenseController()
+        self.assertEqual(bot.step(state)[Buttons.INPUT_C], 1)
+        self.assertEqual(bot.step(state)[Buttons.INPUT_C], 0)
+        player = state.team1.players[0]
+        target = (0, -150)
+        with patch('nhl94_ai.agents.defense.boost_safe', return_value=False) as ordinary:
+            self.assertFalse(bot._boost(state, player, target, 4))
+            ordinary.assert_called_once_with(player, target)
+        bot.b_down = True
+        self.assertFalse(bot._boost(state, player, target, 1))
+        bot.b_down = False
+        player.motion_x = 3
+        self.assertFalse(bot._boost(state, player, target, 1))
+        player.motion_x = 0
+        state.team2.players[0].y = -193
+        self.assertFalse(bot._boost(state, player, target, 1))
+        state.team2.players[0].y = -120
+        state.puck.y = -200
+        self.assertFalse(bot._boost(state, player, target, 1))
+
     def test_stats_momentum_and_energy_change_arrival(self):
         player = defense_state().team1.players[0]
         target = (0, -80)
