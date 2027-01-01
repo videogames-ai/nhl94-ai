@@ -134,6 +134,11 @@ nhl94 external --adapter my_external_package.adapter:create \
   --pairs 10 --seed 26534 --periods 3 --output /tmp/external-results.json
 ```
 
+Local `nhl94 external` matches run Classic at 60 Hz by default. The adapter
+receives a callback every frame and controls its own decision rate. Use
+`--frame-skip 4` to reproduce the previous four-frame Classic interval.
+`vgsai benchmark` retains its existing timing and rulesets.
+
 To play against an installed adapter yourself, use `--human` and select your
 side. This starts a playable window with the same keyboard and M30 controls as
 `nhl94 play`:

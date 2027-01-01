@@ -209,8 +209,8 @@ def _native(options, record_dir):
         raise ValueError(f"Unknown NHL94 fixture {options['fixture']!r}")
     with TemporaryDirectory(prefix="nhl94-") as temp:
         output = Path(temp) / "native.json"
-        # Inherit all other defaults from the game's own CLI.
-        args = external.build_parser().parse_args(["--adapter", options["adapter"]])
+        # Preserve the SDK's four-frame default unless a ruleset sets the interval.
+        args = external.build_parser().parse_args(["--adapter", options["adapter"], "--frame-skip", "4"])
         vars(args).update(options, output=str(output), record_dir=record_dir)
         try:
             return external.run(args)

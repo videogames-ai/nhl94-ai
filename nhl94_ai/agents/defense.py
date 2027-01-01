@@ -483,7 +483,44 @@ class DefenseController:
                 return {**details, 'status': 'leaves-receiver-lane'}
         return {**details, 'status': 'ready'}
 
-    def step(self, state, elapsed=1, *, frame=None, assignment=None):
+    def _boost(self, state, player, waypoint, input_interval):
+        """Check the next eight frames of a loose-puck race before tapping C."""
+        if (state.engine.puck_owner >= 0 or state.platform.name != 'genesis'
+                or state.numPlayers != 5 or input_interval > 1):
+            return boost_safe(player, waypoint)
+        if self.b_down or self.frames < self.switch_at or self.pending_check:
+            return False
+        if (None in (state.puck.height, state.puck.motion_x, state.puck.motion_y,
+                     player.motion_x, player.motion_y, player.energy)
+                or state.puck.height > 8 or player.energy < 1024
+                or math.hypot(player.x - state.puck.x, player.y - state.puck.y) < 36):
+            return False
+        # A single C edge must close on both the moving puck and our safe route.
+        path = puck_path(state.puck, 8)
+        if not path or path[-1][0] != 8 or path[-1][2] > 8:
+            return False
+        origin = player.x, player.y
+        vx, vy = velocity(player)
+        bx, by = burst_velocity(player)
+        end = player.x + bx * 8, player.y + by * 8
+        coast = player.x + vx * 8, player.y + vy * 8
+        speed = math.hypot(bx, by)
+        for target in (path[-1][1], waypoint):
+            dx, dy = target[0] - player.x, target[1] - player.y
+            if (math.dist(end, target) + 4 >= math.dist(coast, target)
+                    or dx * bx + dy * by < 0.85 * speed * math.dist(origin, target)
+                    or math.dist(origin, target) < math.dist(origin, end) + 16):
+                return False
+        for _, rival in skaters(state.team2) + skaters(state.team1):
+            if rival is player:
+                continue
+            rx, ry = velocity(rival)
+            if any(math.hypot(player.x - rival.x + (bx - rx) * t,
+                              player.y - rival.y + (by - ry) * t) < 20 for t in (0, 4, 8)):
+                return False
+        return math.dist(end, project_target(end)) < 1e-6
+
+    def step(self, state, elapsed=1, *, frame=None, assignment=None, input_interval=1):
         self.frames = self.frames + elapsed if frame is None else frame
         actual = controlled_slot(state.team1)
         self._observe_switch(actual)
@@ -576,7 +613,7 @@ class DefenseController:
                 self.poke_at = self.frames + 16
                 mode = 'poke-request'
             elif (assignment is None and self.pending_switch is None and self.frames >= self.boost_at
-                  and not self.c_down and boost_safe(player, waypoint)):
+                  and not self.c_down and self._boost(state, player, waypoint, input_interval)):
                 action[Buttons.INPUT_C] = 1
                 self.boost_at = self.frames + 36
                 mode = 'boost-request'

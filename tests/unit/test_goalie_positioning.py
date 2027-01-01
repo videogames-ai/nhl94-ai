@@ -33,6 +33,18 @@ class ReferenceGoalie(GoalieController):
 
 
 class PositioningTests(unittest.TestCase):
+    def test_takeover_uses_the_actual_position_and_keeps_crossing_plan(self):
+        state = goalie_state()
+        bot = DeepGoalie('selective')
+        plan = GoaliePlan((10, -235), 'open lane', deadline=30)
+        self.assertFalse(GoalieController('selective')._takeover(state, plan, False)[0])
+        self.assertTrue(bot._takeover(state, plan, False)[0])
+        bot._position(state, plan)
+        self.assertEqual(bot.diagnostics['takeover_target'], bot.diagnostics['positioning_target'])
+        self.assertFalse(bot._takeover(state, plan, True)[0])
+        crossing = replace(plan, crossing_frames=9, crossing_x=10, height=0)
+        self.assertIs(bot._deep_plan(state, crossing), crossing)
+
     def test_cumulative_candidate_selection_and_incompatible_timing(self):
         parser = add_classic_arguments(argparse.ArgumentParser())
         args = parser.parse_args(['--goalie-positioning', 'deep-csave'])
